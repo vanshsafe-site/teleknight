@@ -593,20 +593,21 @@
     }
 
     .msg-input {
-      width: 100%;
-      padding: 12px 14px;
-      background: var(--bg-input);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      color: var(--text);
-      font-family: 'Share Tech Mono', monospace;
-      font-size: 0.88rem;
-      resize: none;
-      min-height: 44px;
-      max-height: 120px;
-      transition: border-color 0.25s, box-shadow 0.25s;
-      line-height: 1.4;
-    }
+  width: 100%;
+  padding: 12px 14px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.88rem;
+  resize: none;
+  min-height: 44px;
+  max-height: 120px;
+  overflow-y: hidden;
+  transition: border-color 0.25s, box-shadow 0.25s;
+  line-height: 1.4;
+}
 
     .msg-input::placeholder { color: var(--text-muted); opacity: 0.7; }
     .msg-input:focus {
@@ -642,13 +643,13 @@
        MOBILE MEDIA QUERIES
     ══════════════════════════════════════ */
     @media (max-width: 600px) {
-      .app {
-        max-width: 100%;
-        height: 100dvh;
-        max-height: 100dvh;
-        border-radius: 0;
-        border: none;
-      }
+  .app {
+    max-width: 100%;
+    height: var(--app-height, 100dvh);
+    max-height: var(--app-height, 100dvh);
+    border-radius: 0;
+    border: none;
+  }
 
       #joinScreen {
         padding: 24px 20px;
