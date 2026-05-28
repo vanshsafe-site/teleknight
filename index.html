@@ -1,0 +1,1264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>TeleKnight</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+
+  <style>
+    :root {
+      --bg-deep:    #050a10;
+      --bg-panel:   #080f18;
+      --bg-card:    #0d1825;
+      --bg-input:   #0a1520;
+      --accent:     #00e5ff;
+      --accent2:    #00ff88;
+      --accent-dim: rgba(0,229,255,0.12);
+      --danger:     #ff4757;
+      --text:       #c8dff0;
+      --text-muted: #4a6a80;
+      --border:     rgba(0,229,255,0.15);
+      --glow:       0 0 20px rgba(0,229,255,0.3);
+      --glow-sm:    0 0 8px rgba(0,229,255,0.2);
+      --radius:     14px;
+      --radius-sm:  8px;
+    }
+
+    *, *::before, *::after {
+      margin: 0; padding: 0;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+    }
+
+    body {
+      background: var(--bg-deep);
+      color: var(--text);
+      font-family: 'Share Tech Mono', monospace;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    /* ── Scanline + noise overlay ── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background:
+        repeating-linear-gradient(
+          0deg,
+          transparent,
+          transparent 2px,
+          rgba(0,229,255,0.013) 2px,
+          rgba(0,229,255,0.013) 4px
+        );
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* ── Grid bg ── */
+    body::after {
+      content: '';
+      position: fixed; inset: 0;
+      background-image:
+        linear-gradient(rgba(0,229,255,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,229,255,0.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ══════════════════════════════════════
+       APP SHELL
+    ══════════════════════════════════════ */
+    .app {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 520px;
+      height: 100dvh;
+      max-height: 820px;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow:
+        0 0 0 1px rgba(0,229,255,0.06),
+        0 0 60px rgba(0,229,255,0.08),
+        0 30px 80px rgba(0,0,0,0.8);
+    }
+
+    /* ══════════════════════════════════════
+       TOP BAR
+    ══════════════════════════════════════ */
+    .topbar {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-card);
+    }
+
+    .logo {
+      font-family: 'Orbitron', sans-serif;
+      font-weight: 900;
+      font-size: 1.3rem;
+      letter-spacing: 0.12em;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-shadow: none;
+      position: relative;
+    }
+
+    .logo::after {
+      content: '⬡';
+      margin-left: 6px;
+      font-size: 0.7em;
+      background: linear-gradient(90deg, var(--accent2), var(--accent));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .status-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      letter-spacing: 0.08em;
+    }
+
+    .status-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      transition: background 0.4s, box-shadow 0.4s;
+    }
+
+    .status-dot.online {
+      background: var(--accent2);
+      box-shadow: 0 0 8px var(--accent2);
+      animation: pulse-dot 2s infinite;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    /* ══════════════════════════════════════
+       SCREENS
+    ══════════════════════════════════════ */
+    .screen {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── JOIN ── */
+    #joinScreen {
+      justify-content: center;
+      align-items: center;
+      padding: 30px 28px;
+      gap: 0;
+    }
+
+    .join-hero {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+
+    .join-hero-title {
+      font-family: 'Orbitron', sans-serif;
+      font-weight: 900;
+      font-size: 2.4rem;
+      letter-spacing: 0.1em;
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 60%, var(--accent) 100%);
+      background-size: 200% auto;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: shimmer 3s linear infinite;
+    }
+
+    @keyframes shimmer {
+      0%   { background-position: 0% center; }
+      100% { background-position: 200% center; }
+    }
+
+    .join-hero-sub {
+      margin-top: 8px;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+    }
+
+    .hexagon-icon {
+      width: 72px; height: 72px;
+      margin: 0 auto 18px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .hexagon-icon svg {
+      width: 100%; height: 100%;
+      animation: rotate-hex 8s linear infinite;
+    }
+
+    @keyframes rotate-hex {
+      from { transform: rotate(0deg); }
+      to   { transform: rotate(360deg); }
+    }
+
+    .hex-inner {
+      position: absolute;
+      font-size: 1.8rem;
+    }
+
+    /* Fields */
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      width: 100%;
+    }
+
+    .field {
+      position: relative;
+    }
+
+    .field-label {
+      font-size: 0.62rem;
+      letter-spacing: 0.15em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      margin-bottom: 5px;
+      padding-left: 4px;
+    }
+
+    .field input {
+      width: 100%;
+      padding: 13px 16px 13px 44px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.9rem;
+      letter-spacing: 0.05em;
+      transition: border-color 0.25s, box-shadow 0.25s;
+    }
+
+    .field input::placeholder {
+      color: var(--text-muted);
+      opacity: 0.7;
+    }
+
+    .field input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: var(--glow-sm), inset 0 0 12px rgba(0,229,255,0.04);
+    }
+
+    .field-icon {
+      position: absolute;
+      left: 14px;
+      bottom: 13px;
+      font-size: 1rem;
+      opacity: 0.5;
+      pointer-events: none;
+    }
+
+    .connect-btn {
+      margin-top: 20px;
+      width: 100%;
+      padding: 15px;
+      background: linear-gradient(135deg, rgba(0,229,255,0.12), rgba(0,255,136,0.08));
+      border: 1px solid var(--accent);
+      border-radius: var(--radius-sm);
+      color: var(--accent);
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.25s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .connect-btn::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      opacity: 0;
+      transition: opacity 0.25s;
+    }
+
+    .connect-btn:hover::before { opacity: 0.15; }
+    .connect-btn:hover {
+      box-shadow: var(--glow);
+      transform: translateY(-1px);
+    }
+
+    .connect-btn:active { transform: translateY(0); }
+
+    .connect-btn span { position: relative; z-index: 1; }
+
+    .error-msg {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 14px;
+      background: rgba(255,71,87,0.1);
+      border: 1px solid rgba(255,71,87,0.3);
+      border-radius: var(--radius-sm);
+      color: var(--danger);
+      font-size: 0.78rem;
+      letter-spacing: 0.05em;
+      text-align: center;
+    }
+
+    .error-msg.show { display: block; }
+
+    /* ── CHAT ── */
+    #chatScreen {
+      display: none;
+    }
+
+    /* Room banner */
+    .room-banner {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 18px;
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+      gap: 10px;
+    }
+
+    .room-banner-left {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .room-name-label {
+      font-size: 0.6rem;
+      color: var(--text-muted);
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+    }
+
+    .room-name-val {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .room-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .user-count {
+      font-size: 0.7rem;
+      color: var(--accent2);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .disconnect-btn {
+      padding: 6px 12px;
+      background: transparent;
+      border: 1px solid rgba(255,71,87,0.4);
+      border-radius: 6px;
+      color: var(--danger);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.68rem;
+      letter-spacing: 0.1em;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .disconnect-btn:hover {
+      background: rgba(255,71,87,0.12);
+      border-color: var(--danger);
+      box-shadow: 0 0 10px rgba(255,71,87,0.2);
+    }
+
+    /* Messages */
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      scroll-behavior: smooth;
+    }
+
+    .messages::-webkit-scrollbar { width: 4px; }
+    .messages::-webkit-scrollbar-track { background: transparent; }
+    .messages::-webkit-scrollbar-thumb {
+      background: rgba(0,229,255,0.2);
+      border-radius: 4px;
+    }
+
+    /* Message bubbles */
+    .message {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-width: 88%;
+      animation: slide-in 0.25s ease;
+    }
+
+    @keyframes slide-in {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .message.mine {
+      align-self: flex-end;
+      align-items: flex-end;
+    }
+
+    .message.theirs {
+      align-self: flex-start;
+      align-items: flex-start;
+    }
+
+    .message.system {
+      align-self: center;
+      align-items: center;
+      max-width: 100%;
+    }
+
+    .msg-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .msg-avatar {
+      width: 22px; height: 22px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.6rem;
+      font-weight: bold;
+      flex-shrink: 0;
+    }
+
+    .msg-sender {
+      font-size: 0.68rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .msg-time {
+      font-size: 0.58rem;
+      color: var(--text-muted);
+      margin-left: auto;
+    }
+
+    .msg-bubble {
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 0.88rem;
+      line-height: 1.5;
+      word-break: break-word;
+    }
+
+    .message.mine .msg-bubble {
+      background: linear-gradient(135deg, rgba(0,229,255,0.15), rgba(0,229,255,0.08));
+      border: 1px solid rgba(0,229,255,0.25);
+      border-bottom-right-radius: 4px;
+      color: #e0f4ff;
+    }
+
+    .message.theirs .msg-bubble {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+      color: var(--text);
+    }
+
+    .message.system .msg-bubble {
+      background: transparent;
+      border: none;
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      letter-spacing: 0.1em;
+      text-align: center;
+      padding: 4px 0;
+    }
+
+    /* Day separator */
+    .day-sep {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text-muted);
+      font-size: 0.62rem;
+      letter-spacing: 0.12em;
+    }
+
+    .day-sep::before, .day-sep::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    /* Typing indicator */
+    .typing-row {
+      height: 22px;
+      flex-shrink: 0;
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .typing-text {
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      letter-spacing: 0.06em;
+    }
+
+    .typing-dots {
+      display: flex;
+      gap: 3px;
+    }
+
+    .typing-dots span {
+      width: 4px; height: 4px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: bounce 1.2s infinite;
+    }
+
+    .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+    @keyframes bounce {
+      0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
+      40% { transform: translateY(-4px); opacity: 1; }
+    }
+
+    /* Input area */
+    .input-area {
+      flex-shrink: 0;
+      padding: 12px 14px;
+      background: var(--bg-card);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+    }
+
+    .input-wrap {
+      flex: 1;
+      position: relative;
+    }
+
+    .msg-input {
+      width: 100%;
+      padding: 12px 14px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.88rem;
+      resize: none;
+      min-height: 44px;
+      max-height: 120px;
+      transition: border-color 0.25s, box-shadow 0.25s;
+      line-height: 1.4;
+    }
+
+    .msg-input::placeholder { color: var(--text-muted); opacity: 0.7; }
+    .msg-input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: var(--glow-sm);
+    }
+
+    .send-btn {
+      width: 44px; height: 44px;
+      flex-shrink: 0;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border: none;
+      border-radius: 10px;
+      color: var(--bg-deep);
+      font-size: 1.1rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+      box-shadow: 0 0 14px rgba(0,229,255,0.25);
+    }
+
+    .send-btn:hover {
+      transform: scale(1.06);
+      box-shadow: 0 0 22px rgba(0,229,255,0.45);
+    }
+
+    .send-btn:active { transform: scale(0.96); }
+
+    /* ══════════════════════════════════════
+       MOBILE MEDIA QUERIES
+    ══════════════════════════════════════ */
+    @media (max-width: 600px) {
+      .app {
+        max-width: 100%;
+        height: 100dvh;
+        max-height: 100dvh;
+        border-radius: 0;
+        border: none;
+      }
+
+      #joinScreen {
+        padding: 24px 20px;
+      }
+
+      .join-hero-title {
+        font-size: 1.9rem;
+      }
+
+      .hexagon-icon {
+        width: 58px; height: 58px;
+      }
+
+      .messages {
+        padding: 12px;
+        gap: 8px;
+      }
+
+      .msg-bubble {
+        font-size: 0.84rem;
+        padding: 9px 12px;
+      }
+
+      .input-area {
+        padding: 10px 12px;
+        padding-bottom: max(10px, env(safe-area-inset-bottom));
+      }
+
+      .topbar {
+        padding: 12px 16px;
+      }
+
+      .logo {
+        font-size: 1.1rem;
+      }
+
+      .message {
+        max-width: 92%;
+      }
+    }
+
+    @media (max-width: 380px) {
+      .join-hero-title {
+        font-size: 1.6rem;
+      }
+
+      .room-name-val {
+        font-size: 0.82rem;
+      }
+
+      .disconnect-btn {
+        padding: 5px 9px;
+        font-size: 0.62rem;
+      }
+    }
+
+    /* landscape phones */
+    @media (max-height: 500px) and (max-width: 900px) {
+      .hexagon-icon { display: none; }
+      .join-hero { margin-bottom: 16px; }
+      .field-group { gap: 8px; }
+      #joinScreen { padding: 16px 20px; justify-content: flex-start; padding-top: 20px; }
+    }
+
+    /* ══════════════════════════════════════
+       UTILITY / TOAST
+    ══════════════════════════════════════ */
+    .toast-container {
+      position: fixed;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10000;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .toast {
+      padding: 10px 20px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      letter-spacing: 0.06em;
+      white-space: nowrap;
+      animation: toast-in 0.3s ease, toast-out 0.3s ease 2.7s forwards;
+    }
+
+    .toast.success {
+      background: rgba(0,255,136,0.12);
+      border: 1px solid rgba(0,255,136,0.3);
+      color: var(--accent2);
+    }
+
+    .toast.error {
+      background: rgba(255,71,87,0.12);
+      border: 1px solid rgba(255,71,87,0.3);
+      color: var(--danger);
+    }
+
+    @keyframes toast-in {
+      from { opacity: 0; transform: translateY(-10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes toast-out {
+      from { opacity: 1; }
+      to   { opacity: 0; }
+    }
+
+    /* loading spinner */
+    .spinner {
+      display: inline-block;
+      width: 14px; height: 14px;
+      border: 2px solid rgba(0,229,255,0.2);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* empty state */
+    .empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      letter-spacing: 0.1em;
+      text-align: center;
+      padding: 20px;
+    }
+
+    .empty-state .empty-icon { font-size: 2.4rem; opacity: 0.3; }
+  </style>
+</head>
+<body>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<div class="app">
+
+  <!-- TOP BAR -->
+  <div class="topbar">
+    <div class="logo">TeleKnight</div>
+    <div class="status-badge">
+      <div class="status-dot" id="statusDot"></div>
+      <span id="statusText">OFFLINE</span>
+    </div>
+  </div>
+
+  <!-- JOIN SCREEN -->
+  <div class="screen" id="joinScreen">
+
+    <div class="join-hero">
+      <div class="hexagon-icon">
+        <svg viewBox="0 0 72 72" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <polygon points="36,4 64,20 64,52 36,68 8,52 8,20"
+            fill="none" stroke="url(#hg)" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <polygon points="36,14 56,26 56,46 36,58 16,46 16,26"
+            fill="none" stroke="url(#hg2)" stroke-width="1" opacity="0.4"/>
+          <defs>
+            <linearGradient id="hg" x1="0" y1="0" x2="72" y2="72" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#00e5ff"/>
+              <stop offset="1" stop-color="#00ff88"/>
+            </linearGradient>
+            <linearGradient id="hg2" x1="72" y1="0" x2="0" y2="72" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#00ff88"/>
+              <stop offset="1" stop-color="#00e5ff"/>
+            </linearGradient>
+          </defs>
+        </svg>
+        <span class="hex-inner">⚡</span>
+      </div>
+
+      <div class="join-hero-title">TeleKnight</div>
+      <div class="join-hero-sub">Encrypted · Real-Time · Ephemeral</div>
+    </div>
+
+    <div class="field-group">
+
+      <div class="field">
+        <div class="field-label">Callsign</div>
+        <span class="field-icon">👤</span>
+        <input type="text" id="nickname" placeholder="Your nickname" maxlength="24" autocomplete="off" spellcheck="false">
+      </div>
+
+      <div class="field">
+        <div class="field-label">Channel</div>
+        <span class="field-icon">📡</span>
+        <input type="text" id="room" placeholder="Room name" maxlength="32" autocomplete="off" spellcheck="false">
+      </div>
+
+      <div class="field">
+        <div class="field-label">Passphrase</div>
+        <span class="field-icon">🔐</span>
+        <input type="password" id="password" placeholder="Shared passphrase" maxlength="64" autocomplete="off">
+      </div>
+
+      <button class="connect-btn" id="joinBtn">
+        <span id="joinBtnText">⬡ CONNECT</span>
+      </button>
+
+      <div class="error-msg" id="errorMsg"></div>
+    </div>
+
+  </div>
+
+  <!-- CHAT SCREEN -->
+  <div class="screen" id="chatScreen">
+
+    <!-- Room Banner -->
+    <div class="room-banner">
+      <div class="room-banner-left">
+        <div class="room-name-label">Channel</div>
+        <div class="room-name-val" id="roomNameVal">—</div>
+      </div>
+      <div class="room-meta">
+        <div class="user-count" id="userCount">
+          <span>👥</span>
+          <span id="userCountNum">1</span>
+        </div>
+        <button class="disconnect-btn" id="disconnectBtn">LEAVE</button>
+      </div>
+    </div>
+
+    <!-- Messages -->
+    <div class="messages" id="messages">
+      <div class="empty-state" id="emptyState">
+        <div class="empty-icon">📡</div>
+        <div>Channel open. Awaiting transmissions...</div>
+      </div>
+    </div>
+
+    <!-- Typing row -->
+    <div class="typing-row" id="typingRow" style="display:none;">
+      <div class="typing-dots"><span></span><span></span><span></span></div>
+      <div class="typing-text" id="typingText"></div>
+    </div>
+
+    <!-- Input -->
+    <div class="input-area">
+      <div class="input-wrap">
+        <textarea class="msg-input" id="messageInput" placeholder="Transmit message..." rows="1" maxlength="1000"></textarea>
+      </div>
+      <button class="send-btn" id="sendBtn" title="Send">
+        ➤
+      </button>
+    </div>
+
+  </div>
+
+</div>
+
+<script>
+  /* ═══════════════════════════════════════════════
+     FIREBASE INIT
+  ═══════════════════════════════════════════════ */
+  const userId = crypto.randomUUID();
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyCM2b5ELVO-mrf82Qr-JGhvFu5ho1vxZp4",
+    authDomain: "teleknight.firebaseapp.com",
+    databaseURL: "https://teleknight-default-rtdb.firebaseio.com",
+    projectId: "teleknight",
+    storageBucket: "teleknight.firebasestorage.app",
+    messagingSenderId: "1021021770118",
+    appId: "1:1021021770118:web:86fb9008d5c4d24740dc07",
+    measurementId: "G-390W2DZEQZ"
+  };
+
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+
+  /* ═══════════════════════════════════════════════
+     STATE
+  ═══════════════════════════════════════════════ */
+  let currentRoom = '';
+  let roomDisplayName = '';
+  let nickname = '';
+  let typingTimeout = null;
+  let activeListeners = [];
+  let messageCount = 0;
+  let lastSender = '';
+
+  /* ═══════════════════════════════════════════════
+     DOM REFS
+  ═══════════════════════════════════════════════ */
+  const joinScreen    = document.getElementById('joinScreen');
+  const chatScreen    = document.getElementById('chatScreen');
+  const joinBtn       = document.getElementById('joinBtn');
+  const joinBtnText   = document.getElementById('joinBtnText');
+  const messagesDiv   = document.getElementById('messages');
+  const emptyState    = document.getElementById('emptyState');
+  const messageInput  = document.getElementById('messageInput');
+  const sendBtn       = document.getElementById('sendBtn');
+  const statusDot     = document.getElementById('statusDot');
+  const statusText    = document.getElementById('statusText');
+  const roomNameVal   = document.getElementById('roomNameVal');
+  const userCountNum  = document.getElementById('userCountNum');
+  const typingRow     = document.getElementById('typingRow');
+  const typingText    = document.getElementById('typingText');
+  const disconnectBtn = document.getElementById('disconnectBtn');
+  const errorMsg      = document.getElementById('errorMsg');
+
+  /* ═══════════════════════════════════════════════
+     HELPERS
+  ═══════════════════════════════════════════════ */
+  function showToast(msg, type = 'success') {
+    const t = document.createElement('div');
+    t.className = `toast ${type}`;
+    t.textContent = msg;
+    document.getElementById('toastContainer').appendChild(t);
+    setTimeout(() => t.remove(), 3100);
+  }
+
+  function showError(msg) {
+    errorMsg.textContent = msg;
+    errorMsg.classList.add('show');
+  }
+
+  function hideError() {
+    errorMsg.classList.remove('show');
+  }
+
+  function setOnline(on) {
+    statusDot.className = 'status-dot' + (on ? ' online' : '');
+    statusText.textContent = on ? 'ONLINE' : 'OFFLINE';
+  }
+
+  function createRoomKey(room, password) {
+    return CryptoJS.SHA256(room.toLowerCase().trim() + password).toString();
+  }
+
+  function formatTime(ts) {
+    const d = new Date(ts);
+    return d.getHours().toString().padStart(2,'0') + ':' + d.getMinutes().toString().padStart(2,'0');
+  }
+
+  function avatarColor(name) {
+    const colors = ['#00e5ff','#00ff88','#ff6b9d','#ffd166','#c77dff','#06d6a0'];
+    let hash = 0;
+    for (let c of name) hash = (hash * 31 + c.charCodeAt(0)) & 0xffffffff;
+    return colors[Math.abs(hash) % colors.length];
+  }
+
+  function avatarInitial(name) {
+    return (name || '?')[0].toUpperCase();
+  }
+
+  /* Auto-resize textarea */
+  messageInput.addEventListener('input', () => {
+    messageInput.style.height = 'auto';
+    messageInput.style.height = Math.min(messageInput.scrollHeight, 120) + 'px';
+  });
+
+  /* ═══════════════════════════════════════════════
+     JOIN
+  ═══════════════════════════════════════════════ */
+  joinBtn.addEventListener('click', handleJoin);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && joinScreen.style.display !== 'none' && !chatScreen.style.display) {
+      handleJoin();
+    }
+  });
+
+  function handleJoin() {
+    hideError();
+    nickname = document.getElementById('nickname').value.trim();
+    const room = document.getElementById('room').value.trim();
+    const password = document.getElementById('password').value.trim();
+
+    if (!nickname) return showError('⚠ Enter a callsign');
+    if (!room)     return showError('⚠ Enter a channel name');
+    if (!password) return showError('⚠ Enter a passphrase');
+
+    roomDisplayName = room;
+    currentRoom = createRoomKey(room, password);
+
+    joinBtnText.innerHTML = '<span class="spinner"></span>CONNECTING...';
+    joinBtn.disabled = true;
+
+    // Register user presence
+    const userRef = db.ref(`rooms/${currentRoom}/users/${userId}`);
+    userRef.set({ name: nickname, joined: Date.now() })
+      .then(() => {
+        userRef.onDisconnect().remove();
+        enterChat();
+        showToast('✓ Connected to ' + room);
+      })
+      .catch(err => {
+        showError('Connection failed: ' + err.message);
+        joinBtnText.textContent = '⬡ CONNECT';
+        joinBtn.disabled = false;
+      });
+  }
+
+  /* ═══════════════════════════════════════════════
+     ENTER CHAT
+  ═══════════════════════════════════════════════ */
+  function enterChat() {
+    joinScreen.style.display = 'none';
+    chatScreen.style.display = 'flex';
+    setOnline(true);
+    roomNameVal.textContent = roomDisplayName.toUpperCase();
+    loadMessages();
+    monitorUsers();
+    monitorTyping();
+    monitorRoomCleanup();
+    setTimeout(() => messageInput.focus(), 300);
+  }
+
+  /* ═══════════════════════════════════════════════
+     MESSAGES
+  ═══════════════════════════════════════════════ */
+  function loadMessages() {
+    const ref = db.ref('rooms/' + currentRoom + '/messages');
+    const listener = ref.on('child_added', snapshot => {
+      const data = snapshot.val();
+      if (!data) return;
+      renderMessage(data);
+    });
+    activeListeners.push({ ref, listener, event: 'child_added' });
+  }
+
+  function renderMessage(data) {
+    // Remove empty state
+    if (emptyState && emptyState.parentNode) {
+      emptyState.remove();
+    }
+
+    messageCount++;
+    const isMine = data.uid === userId;
+    const isSystem = data.type === 'system';
+
+    const wrapper = document.createElement('div');
+    wrapper.className = `message ${isSystem ? 'system' : isMine ? 'mine' : 'theirs'}`;
+
+    if (isSystem) {
+      wrapper.innerHTML = `<div class="msg-bubble">${escapeHtml(data.text)}</div>`;
+    } else {
+      const showHeader = !isMine || lastSender !== data.uid;
+      lastSender = data.uid;
+      const color = avatarColor(data.name);
+
+      wrapper.innerHTML = `
+        ${showHeader ? `
+        <div class="msg-header">
+          ${!isMine ? `<div class="msg-avatar" style="background:${color}22;color:${color};border:1px solid ${color}44">${avatarInitial(data.name)}</div>` : ''}
+          <div class="msg-sender" style="color:${color}">${escapeHtml(data.name)}</div>
+          <div class="msg-time">${formatTime(data.time)}</div>
+        </div>` : ''}
+        <div class="msg-bubble">${escapeHtml(data.text)}</div>
+      `;
+    }
+
+    messagesDiv.appendChild(wrapper);
+    scrollBottom();
+  }
+
+  function scrollBottom() {
+    messagesDiv.scrollTo({ top: messagesDiv.scrollHeight, behavior: 'smooth' });
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g,'&amp;')
+      .replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;')
+      .replace(/\n/g,'<br>');
+  }
+
+  /* ═══════════════════════════════════════════════
+     SEND
+  ═══════════════════════════════════════════════ */
+  sendBtn.addEventListener('click', sendMessage);
+  messageInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  function sendMessage() {
+    const text = messageInput.value.trim();
+    if (!text) return;
+
+    db.ref('rooms/' + currentRoom + '/messages').push({
+      uid: userId,
+      name: nickname,
+      text: text,
+      time: Date.now()
+    });
+
+    messageInput.value = '';
+    messageInput.style.height = 'auto';
+    clearTypingIndicator();
+  }
+
+  /* ═══════════════════════════════════════════════
+     TYPING INDICATOR
+  ═══════════════════════════════════════════════ */
+  messageInput.addEventListener('input', () => {
+    const typingRef = db.ref(`rooms/${currentRoom}/typing/${userId}`);
+    typingRef.set({ name: nickname, time: Date.now() });
+    clearTimeout(typingTimeout);
+    typingTimeout = setTimeout(clearTypingIndicator, 2500);
+  });
+
+  function clearTypingIndicator() {
+    db.ref(`rooms/${currentRoom}/typing/${userId}`).remove();
+  }
+
+  function monitorTyping() {
+    const ref = db.ref(`rooms/${currentRoom}/typing`);
+    const listener = ref.on('value', snap => {
+      const data = snap.val() || {};
+      const others = Object.entries(data)
+        .filter(([uid]) => uid !== userId)
+        .map(([, v]) => v.name);
+
+      if (others.length === 0) {
+        typingRow.style.display = 'none';
+      } else {
+        typingRow.style.display = 'flex';
+        typingText.textContent = others.length === 1
+          ? `${others[0]} is typing...`
+          : `${others.slice(0,-1).join(', ')} and ${others.at(-1)} are typing...`;
+      }
+    });
+    activeListeners.push({ ref, listener, event: 'value' });
+  }
+
+  /* ═══════════════════════════════════════════════
+     USER COUNT
+  ═══════════════════════════════════════════════ */
+  function monitorUsers() {
+    const ref = db.ref(`rooms/${currentRoom}/users`);
+    const listener = ref.on('value', snap => {
+      const count = snap.numChildren();
+      userCountNum.textContent = count;
+    });
+    activeListeners.push({ ref, listener, event: 'value' });
+  }
+
+  /* ═══════════════════════════════════════════════
+     DISCONNECT
+  ═══════════════════════════════════════════════ */
+  disconnectBtn.addEventListener('click', disconnect);
+
+  function disconnect() {
+    // Remove user from room
+    db.ref(`rooms/${currentRoom}/users/${userId}`).remove();
+    clearTypingIndicator();
+
+    // Detach listeners
+    activeListeners.forEach(({ ref, listener, event }) => {
+      ref.off(event, listener);
+    });
+    activeListeners = [];
+
+    setOnline(false);
+    chatScreen.style.display = 'none';
+    joinScreen.style.display = 'flex';
+    messageCount = 0;
+    lastSender = '';
+    messagesDiv.innerHTML = `
+      <div class="empty-state" id="emptyState">
+        <div class="empty-icon">📡</div>
+        <div>Channel open. Awaiting transmissions...</div>
+      </div>`;
+
+    joinBtnText.textContent = '⬡ CONNECT';
+    joinBtn.disabled = false;
+    showToast('Disconnected from channel', 'error');
+  }
+
+  /* ═══════════════════════════════════════════════
+     ROOM CLEANUP (remove empty rooms)
+  ═══════════════════════════════════════════════ */
+  function monitorRoomCleanup() {
+    const ref = db.ref(`rooms/${currentRoom}/users`);
+    const listener = ref.on('value', snap => {
+      if (!snap.val()) {
+        db.ref(`rooms/${currentRoom}`).remove();
+      }
+    });
+    activeListeners.push({ ref, listener, event: 'value' });
+  }
+
+  /* ═══════════════════════════════════════════════
+     FIREBASE CONNECTION STATE
+  ═══════════════════════════════════════════════ */
+  db.ref('.info/connected').on('value', snap => {
+    if (currentRoom && snap.val() === true) {
+      setOnline(true);
+    } else if (currentRoom) {
+      setOnline(false);
+    }
+  });
+</script>
+
+</body>
+</html>
